@@ -6,7 +6,27 @@ jobs:
   send-email:
     runs-on: ubuntu-latest
     steps:
+      - name: Get the repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Get new file names
+        id: files
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            list=$(git -c core.quotepath=false diff -M --name-only --diff-filter=A "$BEFORE" "$AFTER")
+          else
+            list=$(git -c core.quotepath=false show -M --pretty= --name-only --diff-filter=A "$AFTER")
+          fi
+          names=$(echo "$list" | sed 's|.*/||' | awk 'NR>1{printf ", "}{printf "%s",$0}')
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+
       - name: Send confirmation email
+        if: steps.files.outputs.names != ''
         uses: dawidd6/action-send-mail@v18
         with:
           server_address: smtp.gmail.com
@@ -14,13 +34,13 @@ jobs:
           secure: true
           username: ${{ secrets.MAIL_USERNAME }}
           password: ${{ secrets.MAIL_PASSWORD }}
-          from: ${{ vars.SENDER_NAME }} <${{ secrets.MAIL_USERNAME }}>
+          from: ${{ vars.SENDER_NAME || 'Muhammad Bilal Khan' }} <${{ secrets.MAIL_USERNAME }}>
           to: ${{ secrets.MAIL_USERNAME }}
-          subject: "Task uploaded by ${{ vars.USER_NAME }}"
+          subject: "${{ steps.files.outputs.names }} uploaded by ${{ vars.USER_NAME || 'Bilal' }}"
           body: |
-            Hi ${{ vars.USER_NAME }},
+            Hi ${{ vars.USER_NAME || 'Bilal Azhar' }},
 
-            ${{ vars.CUSTOM_MESSAGE }}
+            Your new task "${{ steps.files.outputs.names }}" of "Machine Learning" has been uploaded successfully.
 
             Repository: ${{ github.repository }}
             Commit message: ${{ github.event.head_commit.message }}
